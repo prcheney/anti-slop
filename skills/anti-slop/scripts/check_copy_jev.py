@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
 """Second-layer copy check. Asks Jev (TypeSafe AI) the judgment questions a regex cannot.
-Usage: check_copy_jev.py <file> [file...] [--all] [--threshold 0.75] [--headings]
+Usage: check_copy_jev.py <file> [file...] [--all] [--threshold 0.75] [--local] [--headings]
 
 FLAG-ONLY. check_copy.py stays the pass/fail gate. This script never fails a file on
 Jev's say-so: exit 0 = ran (flags or not), 2 = could not run (no key, API down).
 Jev answers with a probability, not text, so every flag shows its number. --all also
 prints paragraphs that passed, which is how to tune the threshold.
 
-Needs a TypeSafe API key (get one at https://console.typesafe.ai/keys). Looked up in order:
-  1. the TYPESAFE_API_KEY environment variable (TypeSafe's own convention, any OS)
-  2. the OS keychain through the `keyring` package, service "typesafe", user "api-key"
-     (macOS Keychain, Windows Credential Manager, Linux Secret Service):
-       pip install keyring && keyring set typesafe api-key
-  3. a GNOME keyring entry labelled `typesafe-api-key` (older Linux setups)
-Do not run it on copy that quotes patient data or private messages: the text leaves the machine.
+Key: GNOME login keyring entry labelled `typesafe-api-key`. Never read from a file or env var.
+Do not run the hosted mode on the clinic site copy that quotes patient data: the text leaves the machine.
+
+--local asks Kev (open local version of Jev, ~/kev) on this machine instead: no key, nothing
+leaves the machine, safe for patient data. It borrows the graphics card through
+kev_switch.py (OpenWhispr's cleanup model is unloaded for the run and reloads on the
+next dictation) and hands it back when done.
 """
 import os,re,sys,time
 from concurrent.futures import ThreadPoolExecutor
@@ -21,7 +21,8 @@ sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from check_copy import visible_copy, headings
 
 API="https://api.typesafe.ai/v1/systemone"
-KEY_ENV="TYPESAFE_API_KEY"
+LOCAL_API="http://127.0.0.1:8009/v1/systemone"
+SWITCH=os.path.join(os.path.dirname(os.path.abspath(__file__)),"kev_switch.py")
 KEY_LABEL="typesafe-api-key"
 MIN_WORDS=8
 HEAD_ONLY=False   # --headings: score headings only (the empathy pass)
@@ -83,30 +84,24 @@ def is_hero(src,ln):
     return bool(re.match(r"\s{2,6}title:",line)) and "lead:" in " ".join(src[ln:ln+2])
 
 def get_key():
-    key=os.environ.get(KEY_ENV,"").strip()
-    if key: return key
-    try:
-        import keyring
-        key=(keyring.get_password("typesafe","api-key") or "").strip()
-        if key: return key
-    except Exception: pass
     try:
         import gi; gi.require_version("Secret","1")
         from gi.repository import Secret
-        svc=Secret.Service.get_sync(Secret.ServiceFlags.LOAD_COLLECTIONS,None)
-        for col in svc.get_collections():
-            for it in col.get_items():
-                if it.get_label()==KEY_LABEL:
-                    it.load_secret_sync(None); return it.get_secret().get_text().strip()
-    except Exception: pass
-    print(f"ERROR: no TypeSafe API key. Get one at https://console.typesafe.ai/keys, then set "
-          f"{KEY_ENV} or run: pip install keyring && keyring set typesafe api-key")
-    sys.exit(2)
+    except Exception as e: sys.exit(f"ERROR: libsecret bindings unavailable ({e})")
+    svc=Secret.Service.get_sync(Secret.ServiceFlags.LOAD_COLLECTIONS,None)
+    for col in svc.get_collections():
+        for it in col.get_items():
+            if it.get_label()==KEY_LABEL:
+                it.load_secret_sync(None); return it.get_secret().get_text().strip()
+    print(f"ERROR: no keyring entry labelled {KEY_LABEL}"); sys.exit(2)
 
 def ask(sess,key,state,questions):
     for attempt in range(5):
-        r=sess.post(API,headers={"Authorization":f"Bearer {key}"},
-                    json={"state":state,"model":"jev-latest","questions":questions},timeout=30)
+        if key is None:
+            r=sess.post(LOCAL_API,json={"state":state,"model":"kev-latest","questions":questions},timeout=120)
+        else:
+            r=sess.post(API,headers={"Authorization":f"Bearer {key}"},
+                        json={"state":state,"model":"jev-latest","questions":questions},timeout=30)
         if r.status_code in (429,529): time.sleep(2**attempt); continue
         r.raise_for_status()
         return {k:v["noul"] for k,v in r.json()["answers"].items()}
@@ -162,14 +157,26 @@ def main():
     show_all="--all" in args
     thr=0.75
     if "--threshold" in args: thr=float(args[args.index("--threshold")+1])
+    local="--local" in args
     global HEAD_ONLY; HEAD_ONLY="--headings" in args
     files=[a for i,a in enumerate(args) if not a.startswith("--") and (i==0 or args[i-1]!="--threshold")]
     if not files: print(__doc__); sys.exit(2)
 
-    try: import requests
-    except ImportError: print("ERROR: needs the requests package (pip install requests)"); sys.exit(2)
+    import requests,subprocess
     sess=requests.Session()
-    run(files,sess,get_key(),thr,show_all,"Jev")
+    started=False
+    if local:
+        key=None
+        was_up=subprocess.run([sys.executable,SWITCH,"status"],capture_output=True,text=True).stdout.startswith("Kev: up")
+        if not was_up:
+            r=subprocess.run([sys.executable,SWITCH,"up"],capture_output=True,text=True)
+            if r.returncode: print(f"ERROR: local Kev not available - {r.stdout.strip()}"); sys.exit(2)
+            started=True
+    else:
+        key=get_key()
+    try: run(files,sess,key,thr,show_all,"Kev (local)" if local else "Jev (hosted)")
+    finally:
+        if started: subprocess.run([sys.executable,SWITCH,"down"],capture_output=True)
 
 def run(files,sess,key,thr,show_all,who):
     jobs=[]

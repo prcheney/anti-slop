@@ -88,6 +88,12 @@ SOFT=[
   r"absolutely\s+(?:essential|free)|still\s+remains?|basic\s+fundamentals|new\s+innovations?|plan\s+ahead|join\s+together|"
   r"repeat\s+again|revert\s+back|true\s+facts?|unexpected\s+surprise|personal\s+opinion|completely\s+eliminate)\b",
                                                   "redundant modifier: one of the two words already says it; cut the other"),
+# Marketer's jargon in client copy. "Named accounts", "named decision-makers" is account-based
+# marketing shorthand for a list picked in advance. The reviewer, 2026-11-29, on a client strategy deck: "why do
+# you keep using the word 'named'". Say what it is: the people on our list, the 136 companies.
+ (r"\bnamed\s+(?:accounts?|decision[\s-]+makers?|people|persons|contacts?|prospects?|buyers?|targets?|lists?|individuals)\b"
+  r"|\baccount[\s-]+based\s+marketing\b|\bABM\b",
+                                                  "marketer's jargon (named accounts, ABM): say what it is, the companies or people on our list"),
 ]
 
 def visible_copy(text,path):

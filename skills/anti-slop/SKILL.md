@@ -1,7 +1,7 @@
 ---
 name: anti-slop
-description: One process that takes AI-sounding writing out of any copy, from a full website to an email, post, doc or pasted paragraph. Seven stages in order (copy gate script, Jev second opinion, writing checklist, sentence audit, claims list, headline rules with a value proposition map, then Impeccable and a human visual review for rendered pages); each stage says when it applies. Use when asked to "anti-slop the site", "anti-slop this", "de-AI this", "humanize this", "sounds like AI", "too robotic", "sounds like ChatGPT", "it looks generated", before any site or page launches, and after a large batch of AI-written copy.
-argument-hint: "<repo path, file, or pasted text>"
+description: The anti-slop workflow for a website or landing page. Copy gate script, a decision-model second opinion, humanizer pass, sentence audit (dramatic commas, stranded pronouns), claims list, headline rule with a value proposition map, Impeccable, then a human visual review, in that order. Use when asked to "anti-slop the site", "de-AI this", "it looks generated", before any site or page launches, and after a large batch of AI-written copy.
+argument-hint: "<repo path>"
 ---
 
 # Anti-slop
@@ -10,96 +10,73 @@ Slop is anything a reader can tell a machine made: phrasing, structure, invented
 layout. Scripts catch the mechanical part, Claude catches the patterns scripts miss, and the reviewer
 judges the rest on the review sheet. 
 
-## One process for all copy
+Run the stages in order. One commit per content file, so the reviewer can revert any one. Report each stage
+in a line before starting the next.
 
-Every piece of copy goes through the same stages in order: a website repo, a landing page, an
-email, a post, a doc or pasted text. Each stage starts with when it applies. Skip a stage only when
-its "Applies to" line rules it out, and say so in one line. Report each stage in a line before
-starting the next. Never fabricate a fact, a number, a process step, an opinion or an experience
-to fill a sentence.
-
-**Pasted text:** save it to a temporary `.md` file first so the scripts can read it.
-
-**Website repos only:**
-
-- One commit per content file, so the reviewer can revert any one.
-- Before stage 1, mark the copy pass so the Stop hook does not demand a review sheet after every
-  one-line fix (it did on Acme Roofing, 2026-11-14):
-
-  ```bash
-  touch ~/.cache/quality-gate/copy-pass-<repo folder name>
-  ```
-
-  Touch it again at the start of each later session of the same pass; it stops counting after six
-  hours. Remove it at stage 7, before the shoot. Never start a shoot while the reviewer is
-  answering copy fixes.
-
-**What you hand back:** on a website, the commits and the stage reports. On any other copy, the
-rewrite, the changes table from [checklist.md](checklist.md), and the claims list from stage 4.
-When asked to review only, flag each passage with the rule it breaks and a concrete fix.
-
-## 1. Copy gate (script)
-
-Applies to: all copy.
+**Before stage 1, mark the copy pass** so the Stop hook does not demand a review sheet after every
+one-line fix (it did on Acme Roofing, 2026-11-14):
 
 ```bash
-python3 scripts/check_copy.py <every content and page file, or the text file>
+touch ~/.cache/quality-gate/copy-pass-<repo folder name>
 ```
 
-It reads `.md` and `.txt` as prose and pulls only visible copy out of `.tsx`, `.jsx`, `.ts` and
-`.html`. On a website, content often lives in `.ts` data files (`content/*.ts`), not just `.tsx`. Run it on all of them.
+Touch it again at the start of each later session of the same pass; it stops counting after six
+hours. Remove it at stage 7, before the shoot. Never start a shoot while the reviewer is answering copy
+fixes.
+
+## 1. Copy gate (script, every visible file)
+
+```bash
+python3 scripts/check_copy.py <every content and page file>
+```
+
+Content often lives in `.ts` data files (`content/*.ts`), not just `.tsx`. Run it on all of them.
 Fix every FAIL by stating the fact plainly. Never invent a claim, number or process step to fill a
 sentence. Read every WARN; fix the honesty-signaling and strawman ones. Exit 0 before stage 2.
 
-## 1b. Second opinion (script, flag-only)
-
-Applies to: all copy, except medical sites and anything that quotes a patient, a lead or a
-private message.
+## 1b. Second opinion (script, flag-only, every content file)
 
 After the gate exits 0, ask the decision model the judgment questions a regex cannot: templated,
 no proof, contrast framing, choppy, vague reference, slogan headline, abstract wording.
 
 ```bash
-python3 scripts/check_copy_jev.py <every content and page file, or the text file>
+python3 scripts/check_copy_jev.py <every content and page file>
 ```
 
-- **Medical sites, and any copy that quotes a patient, a lead or a private message: skip this
-  stage.** The script sends the text to Jev (TypeSafe), so it leaves the machine. Say so in the
-  stage report.
+- **Medical sites, and any copy that quotes a patient, a lead or a private message: add `--local`.**
+  That runs Kev on this machine and nothing leaves it. The default sends the text to hosted Jev
+  (TypeSafe). `--local` borrows the graphics card for the run (`kev_switch.py`); it refuses while
+  OpenWhispr is recording, so wait for a dictation or meeting to finish.
 - The flags are a reading list for stages 2, 3 and 5, not a verdict. Never fix a line on a flag
   alone and never rewrite to make a number go down. Read the flagged line; fix it only if it
   breaks a rule in this skill.
 - Read 0.90 and up first. `choppy` is the noisiest question (85 of 319 Acme Roofing paragraphs the reviewer had
   already approved, 2026-11-14), so a `choppy` flag alone on a stat card or a spec line is
   usually nothing.
-- It needs the user's own TypeSafe API key, in `TYPESAFE_API_KEY` or the OS keychain (`keyring set
-  typesafe api-key`); get one at https://console.typesafe.ai/keys.
-- Exit 2 means it could not run (no key, API down). Say so in the stage report and go
+- Hosted Jev is the stronger reader: on the same 469 lines it flagged 144, Kev flagged 32, and
+  they agreed 72% of the time. A clean `--local` run means less than a clean hosted run. Say
+  which one ran when reporting the stage.
+- Exit 2 means it could not run (no key, API down, card busy). Say so in the stage report and go
   on; this stage never blocks.
 
-## 2. Writing checklist (Claude)
+## 2. Humanizer pass (Claude, long-form only)
 
-Applies to: all prose. On a website, the long-form prose only (articles, guides, anything over
-about 150 words); short lines are covered by stages 1, 3 and 5. On any other copy, the whole piece,
-in the mode the checklist detects (general, academic or essay).
-
-Review it against [checklist.md](checklist.md). On a website, fix only clusters, not lone tells: honesty signaling, "nobody tells you"
+Extract the visible prose (articles, guides, anything over about 150 words) and run the `humanizer`
+skill in detect mode on it. Fix only clusters, not lone tells: honesty signaling, "nobody tells you"
 framing, aphorism closers, "would rather X than Y", overclaims. Targeted edits, no voice injection.
 Any new pattern worth catching every time goes into `check_copy.py` the same session, tested first
 against the client repos for false positives.
 
-## 3. Sentence audit: dramatic commas and stranded pronouns (Claude)
-
-Applies to: all copy. On a website, every page.
+## 3. Sentence audit: dramatic commas and stranded pronouns (Claude, every page)
 
 Built from the clinic audit, 2026-11-02 (28 fixes the reviewer approved one by one). The copy gate
-catches "X, not Y"; it does not catch these. On a website running locally, list every candidate with:
+catches "X, not Y"; it does not catch these. List every candidate with:
 
 ```bash
 python3 scripts/sentence_audit.py http://localhost:<port> --repo <repo>
 ```
 
-On any other copy, read it sentence by sentence for the same four failures. Fix:
+Read both lists by hand and fix:
 
 - **Dramatic comma**: a comma used for a pause or a reveal instead of grammar. "See Dr. Lee, at
   every visit". "Twenty four years as a physician, most of it in acute care". "Here is what changes,
@@ -126,13 +103,10 @@ While rewriting, these got rejected on the clinic site and will be again:
 - Two sections that describe the same steps. When a page has a process list and a "what happens
   next" list, one of them covers only the call and the other covers treatment.
 
-On a website, present fixes to the reviewer one at a time: the line now, why it fails in one sentence, the fix, "Use it,
+Present fixes to the reviewer one at a time: the line now, why it fails in one sentence, the fix, "Use it,
 or rewrite?" Never a batch.
 
 ## 4. Claims list (Claude, then the client)
-
-Applies to: any copy that states facts about a client, a company or a person. On copy that is not
-a website, list the unconfirmed facts at the end of the reply as yes/no questions instead of a file.
 
 Log every fact the site states about the client that nobody has confirmed: prices, crews, warranty
 terms, process steps, counts, ratings. Group into yes/no questions in
@@ -140,10 +114,6 @@ terms, process steps, counts, ratings. Group into yes/no questions in
 us; the rest go to the client. The reviewer sends; never email it.
 
 ## 5. Headline rule (Claude, then a headline pass with the reviewer)
-
-Applies to: any copy with a headline, a hero, a title, a subhead, a button or an email subject
-line. The prospect test and the value proposition map apply to all of them; the Jev tier and the
-prospect cards are for website heroes.
 
 Every headline implies "Get" (overt about 1 in 10, on heroes with a hard offer and final CTAs),
 answers where am I / what can I do / why, and leads with what the reader gains. Short. No repeated
@@ -248,6 +218,7 @@ line, before presenting the next one:
 | 8 | Cite a number only when it impresses. A weak number is worse than none. | "44 isn't impressive" | "From 44 homeowner reviews" | "On Google reviews" | By hand, in stage 4 |
 | 9 | Keep the qualifier on every mention. Shortening the name the second time drops the precision. | "ballpark estimate" (on a body line that said "the estimate") | "shows you the estimate online" | "shows you a ballpark estimate online" | By hand; grep the client's short form after each pass |
 | 10 | Test every timing claim. Timing can be the benefit, but only when the reader can see what being earlier or faster gets them. If they have to work that out, state the gain. | "why would BEFORE be a value proposition?"; "timing can be a benefit. in this case it is not" | "Storm damage inspected before the adjuster arrives" | (see the storm damage hero) | By hand; grep headings for before / first / until and ask the question of each. "Before the deck gets wet" passes, "before the adjuster arrives" does not |
+| 11 | No marketer's jargon in client copy. Planning-file shorthand ("named accounts", ABM) is our language, not the reader's. Say what it is. | "why do you keep using the word 'named'" (client strategy deck, 2026-11-29) | "we target named accounts and the people in them"; "every named decision-maker" | "we target the 136 companies and the decision-makers inside them"; "every decision-maker on our list" | `check_copy.py` SOFT |
 
 Assumed familiarity test: for every headline, button and opening line, ask whether a stranger who
 just landed knows what each noun is. The writer knows what "your number" is; the reader does not.
@@ -257,8 +228,6 @@ and meant the rent estimate. `check_copy.py` warns on the vague labels in headin
 the script cannot know the right name, so fix each hit by hand.
 
 ## 6. Impeccable (script, automatic)
-
-Applies to: rendered pages only.
 
 Runs inside the visual review shoot at desktop and phone width on every template. Its findings
 print on each template's card. To run it alone:
@@ -273,8 +242,6 @@ Fix every finding except the two known false positives (`tight-leading`, a round
 smaller long-headline size, not by ignoring it.
 
 ## 7. Visual review (the reviewer)
-
-Applies to: rendered pages only.
 
 First `rm -f ~/.cache/quality-gate/copy-pass-<repo folder name>`. Then run the `visual-review` skill: shoot, pre-pass notes, sheet. Tell the reviewer which template to start
 with. His notes come back through Copy all notes; act on them, then shoot again.
