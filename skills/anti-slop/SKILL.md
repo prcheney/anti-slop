@@ -196,6 +196,8 @@ buttons, and the stage 1b model check scores `abstract` on every line. Fix each 
 
 ### Principles mined from the reviewer's corrections
 
+**Self-review first (the reviewer, 2026-12-10).** Read every line you wrote against this whole table before the reviewer sees it, and fix what you find. The scripts passed lines the reviewer then called slop ("why can you just catch and fix the slop like this the first time?"). Once the reviewer has corrected a pattern, apply your fixes to the remaining lines and report them as a revertable list; keep one-at-a-time for headlines and claims that need his judgment.
+
 Every correction the reviewer makes in a pass is a rule, not a one-line fix. The moment he corrects a
 line, before presenting the next one:
 
