@@ -49,7 +49,7 @@ HARD=[
 # repeating a word, and the sentence gets clipped and clever instead of plain.
 # the reviewer caught three rounds of it in the Acme estimator copy, 2026-09-25.
 # Fix: name the thing again.
- (r"\b(?:say|do)\s+so\b",                         "stand-in word (say so / do so): say the plain thing"),
+ (r"\b(?:say|says|said|saying|do|does|did|doing)\s+so\b",                         "stand-in word (say so / do so): say the plain thing"),
  (r"\b(?:yours|ours|theirs)\b",                   "stand-in word (yours/ours/theirs): name the noun"),
 # Contrast framing: the copy defines the client by an imaginary worse roofer instead
 # of stating what the customer gets. "An Acme Roofing crew, not a subcontractor", "one person
@@ -64,6 +64,13 @@ HARD=[
 # Trade jargon a homeowner does not know. "A square" is 100 sq ft of roof to a
 # roofer and nothing to the buyer (the reviewer, 2026-09-29). "square feet" still passes.
  (r"\b(?:per|a|each|by\s+the)[\s-]+square\b(?![\s-]+f(?:oo|ee)t)|\bsquares\s+of\s+(?:roof|shingle)", "trade jargon (a square): say the price for the whole roof or per square foot"),
+# Verdict phrase: a vague noun plus "that pays / matters / counts" stands in for the claim
+# itself. "The work that pays is getting each new agent to the first course" says only that
+# something is worth doing. The reviewer flagged it as slop on a client benchmark report, 2026-12-21.
+# Fix: say what the action gets the reader, or cut the sentence.
+ (r"\b(?:the\s+)?(?:work|thing|things|move|moves|step|part|question|bit|lever|play)\s+that\s+(?:really\s+)?(?:pays|pay|matters|matter|counts|count|wins|win|moves\s+the\s+needle)\b"
+  r"|\bwhat\s+(?:really\s+)?(?:pays(?:\s+off)?|matters|counts)\s+(?:most\s+)?(?:is|here|now)\b",
+                                                  "verdict phrase (the work that pays / what matters is): say what the action gets the reader"),
 ]
 
 # Softer stand-ins -> WARN. "it" after an action verb is often fine, and often a
