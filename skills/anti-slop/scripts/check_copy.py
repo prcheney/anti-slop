@@ -49,6 +49,12 @@ HARD=[
 # repeating a word, and the sentence gets clipped and clever instead of plain.
 # the reviewer caught three rounds of it in the Acme estimator copy, 2026-09-25.
 # Fix: name the thing again.
+# Personified time: a month, season or period "brings" a result, as if it acted.
+# "September brought 39% of the certifications" for "39% of certifications came in
+# September". The reviewer, 2026-12-22, benchmark report: "brought is the wrong word. it's slop."
+# Fix: put the result first and the time as a plain "in" or "during".
+ (r"\b(?:january|february|march|april|june|july|august|september|october|november|december|spring|summer|fall|autumn|winter|season|quarter|month|week|year|weekend|holiday|the\s+\w+\s+period)\s+(?:brought|brings|bring|delivered|delivers|saw|sees)\b",
+                                                  "personified time (September brought X): say X came in September"),
  (r"\b(?:say|says|said|saying|do|does|did|doing)\s+so\b",                         "stand-in word (say so / do so): say the plain thing"),
  (r"\b(?:yours|ours|theirs)\b",                   "stand-in word (yours/ours/theirs): name the noun"),
 # Contrast framing: the copy defines the client by an imaginary worse roofer instead
